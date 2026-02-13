@@ -20,9 +20,9 @@ Files:
 
 The first two files correspond to Section 4.2, and the last to Section 4.3.
 
-The source code is accessible [online](https://github.com/LS-Lab/KeYmaeraX-release/tree/01a56e16029ccfacc816fa11a5700644d677932a) while the compiled file can be found in the release.
+The source code is accessible [online](https://github.com/LS-Lab/KeYmaeraX-release/tree/01a56e16029ccfacc816fa11a5700644d677932a) while the compiled file can be found in the [release](https://github.com/EnguerrandPrebet/Refactoring-as-Propositions/releases/tag/1.0).
 
-To check the KeYmaera X proofs of a file, WolframEngine must be installed and activated. The licence is free (https://wolfram.com/developer-license)
+To check the KeYmaera X proofs of a file, WolframEngine must be installed and activated. The licence is free (https://wolfram.com/developer-license).
 
 run the following command:
 ```sh
