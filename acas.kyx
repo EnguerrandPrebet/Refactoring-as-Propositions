@@ -1,0 +1,621 @@
+Definitions
+  import kyx.math.{min,max,abs};
+
+  Real hp;   /* puck height */
+  Real rp;   /* puck radius */
+  Real alo;  /* minimal vertical acceleration. Typically g/4 */
+
+  /* velocity bound 1 = lower, -1 = upper */
+  Real wUp = -1;
+  Real wLo = 1;
+
+  Real minI(Real v, Real w) = min(0, v*w);
+  Real maxI(Real v, Real w, Real vlo) = max(0, w * (vlo - v));
+
+  Bool Limpl(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> 
+    \forall t \forall ro \forall ho (
+        (0 <= t & t < maxI(v,w,vlo)/alo & ro = rv * t & ho = (w * alo)/2 * t^2 + v * t)
+      | (t >= maxI(v,w,vlo)/alo & ro = rv * t & ho = vlo * t - w * maxI(v,w,vlo)^2/(2*alo))
+      -> (abs(r - ro) > rp | w * h < w * ho - hp)
+    );
+
+  Bool init(Real rv) <-> rp>=0 & hp>0 & rv>=0 & alo>0;
+
+  Bool loopInv(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> ( (w=wUp | w=wLo) & Limpl(r,h,v,w,vlo,rv) );
+
+  HP motion ::= { {r' = -rv, h' = -v, v' = a & w*v>=w*vlo|w*a>=alo } };
+End.
+
+Lemma "ACAS X/Safe use case lower bound"
+
+ProgramVariables
+
+  /* horizontal */
+  Real r;    /* relative distance in ft; xi - xo */
+             /* x = r */
+  Real rv;   /* relative speed -(vi - vo) */
+
+  /* vertical */
+  Real h;    /* relative altitude in ft */
+             /* if negative: the intruder is lower than the ownship */
+             /* h := hi - ho */
+             /* z = h */
+  Real v;    /* vertical velocity of ownship */
+  Real vlo;  /* target minimum velocity */
+  Real w;    /* velocity direction */
+
+End.
+
+Problem
+
+  loopInv(r, h, v, w, vlo, rv) & init(rv) -> abs(r)>rp | abs(h)>hp
+
+End.
+
+Tactic "ACAS X/Safe use case lower bound: Proof"
+expand("init");
+expand("loopInv");
+implyR('R=="((w=wUp()|w=wLo())&Limpl(r,h,v,w,vlo,rv))&rp()>=0&hp()>0&rv>=0&alo()>0->abs(r)>rp()|abs(h)>hp()");
+andL('L)*;
+expand("Limpl");
+allL("0", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+allL("0", 'L=="\forall ro \forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&ro=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&ro=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+allL("0", 'L=="\forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&0=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&0=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-0)>rp()|w*h < w*ho-hp())");
+fullSimplify;
+implyL('L=="0 < maxI(v,w,vlo)/alo()|0>=maxI(v,w,vlo)/alo()&0=-w*maxI(v,w,vlo)^2/(2*alo())->abs(r)>rp()|w*h < -hp()"); <(
+  "0 < maxI(v,w,vlo)/alo()|0>=maxI(v,w,vlo)/alo()&0=-w*maxI(v,w,vlo)^2/(2*alo())":
+    QE,
+  "abs(r)>rp()|w*h < -hp()":
+    QE
+)
+End.
+
+End.
+
+Lemma "ACAS X/Safe lower bound"
+
+ProgramVariables
+
+  /* horizontal */
+  Real r;    /* relative distance in ft; xi - xo */
+             /* x = r */
+  Real rv;   /* relative speed -(vi - vo) */
+
+  /* vertical */
+  Real h;    /* relative altitude in ft */
+             /* if negative: the intruder is lower than the ownship */
+             /* h := hi - ho */
+             /* z = h */
+  Real v;    /* vertical velocity of ownship */
+  Real vlo;  /* target minimum velocity */
+  Real w;    /* velocity bound */
+  Real a;
+
+End.
+
+Problem
+    (w*v>=w*vlo|w*a>=alo)
+  & (w=wUp|w=wLo)
+  & Limpl(r,h,v,w,vlo,rv)
+  & init(rv)
+  ->
+  [motion;]((w=wUp|w=wLo) & Limpl(r,h,v,w,vlo,rv))
+
+End.
+
+Tactic "ACAS X/Safe lower bound: Proof"
+implyR('R=="(w*v>=w*vlo|w*a>=alo())&(w=wUp()|w=wLo())&Limpl(r,h,v,w,vlo,rv)&init(rv)->[motion{|^@|};]((w=wUp()|w=wLo())&Limpl(r,h,v,w,vlo,rv))");
+boxAnd('R=="[motion{|^@|};]((w=wUp()|w=wLo())&Limpl(r,h,v,w,vlo,rv))");
+andR('R=="[motion{|^@|};](w=wUp()|w=wLo())&[motion{|^@|};]Limpl(r,h,v,w,vlo,rv)"); <(
+  "[motion{|^@|};](w=wUp()|w=wLo())":
+    expand("motion");
+    GV('R=="[{r'=-rv,h'=-v,v'=a&w*v>=w*vlo|w*a>=alo()}](w=wUp()|w=wLo())");
+    propClose,
+  "[motion{|^@|};]Limpl(r,h,v,w,vlo,rv)":
+    expand("motion");
+    solve('R=="[{r'=-rv,h'=-v,v'=a&w*v>=w*vlo|w*a>=alo()}]Limpl(r,h,v,w,vlo,rv)");
+    allR('R=="\forall t_ (t_>=0->\forall s_ (0<=s_&s_<=t_->w*(a*s_+v)>=w*vlo|w*a>=alo())->Limpl((-rv)*t_+r,h-(a*(t_^2/2)+v*t_),a*t_+v,w,vlo,rv))");
+    implyR('R=="t_>=0->\forall s_ (0<=s_&s_<=t_->w*(a*s_+v)>=w*vlo|w*a>=alo())->Limpl((-rv)*t_+r,h-(a*(t_^2/2)+v*t_),a*t_+v,w,vlo,rv)");
+    implyR('R=="\forall s_ (0<=s_&s_<=t_->w*(a*s_+v)>=w*vlo|w*a>=alo())->Limpl((-rv)*t_+r,h-(a*(t_^2/2)+v*t_),a*t_+v,w,vlo,rv)");
+    allL("t_", 'L=="\forall s_ (0<=s_&s_<=t_->w*(a*s_+v)>=w*vlo|w*a>=alo())");
+    simplify('L=="0<=t_&t_<=t_->w*(a*t_+v)>=w*vlo|w*a>=alo()") using "t_>=0";
+    expand("Limpl");
+    allR('R=="\forall t \forall ro \forall ho (0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo())->abs((-rv)*t_+r-ro)>rp()|w*(h-(a*(t_^2/2)+v*t_)) < w*ho-hp())");
+    allR('R=="\forall ro \forall ho (0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo())->abs((-rv)*t_+r-ro)>rp()|w*(h-(a*(t_^2/2)+v*t_)) < w*ho-hp())");
+    allR('R=="\forall ho (0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo())->abs((-rv)*t_+r-ro)>rp()|w*(h-(a*(t_^2/2)+v*t_)) < w*ho-hp())");
+    andL('L)*;
+    allL("t_+t", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+    allL("rv*(t_+t)", 'L=="\forall ro \forall ho (0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&ro=rv*(t_+t)&ho=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&ro=rv*(t_+t)&ho=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+    cut("0<=t+t_&t+t_ < maxI(v,w,vlo)/alo()|t+t_>=maxI(v,w,vlo)/alo()"); <(
+      "Use":
+        implyR('R=="0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo())->abs((-rv)*t_+r-ro)>rp()|w*(h-(a*(t_^2/2)+v*t_)) < w*ho-hp()");
+        orL('L=="0<=t+t_&t+t_ < maxI(v,w,vlo)/alo()|t+t_>=maxI(v,w,vlo)/alo()"); <(
+          "0<=t+t_&t+t_ < maxI(v,w,vlo)/alo()":
+            allL("w*alo()/2*(t+t_)^2+v*(t+t_)", 'L=="\forall ho (0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&ho=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&ho=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*(t_+t))>rp()|w*h < w*ho-hp())");
+            implyL('L=="0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*(t_+t))>rp()|w*h < w*(w*alo()/2*(t+t_)^2+v*(t+t_))-hp()"); <(
+              "0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())":
+                orR('R=="0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())");
+                QE using "t_>=0 :: w*(a*t_+v)>=w*vlo|w*a>=alo() :: w*v>=w*vlo|w*a>=alo() :: w=wUp()|w=wLo() :: 0<=t+t_&t+t_ < maxI(v,w,vlo)/alo() :: 0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo()) :: 0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&w*alo()/2*(t+t_)^2+v*(t+t_)=w*alo()/2*(t_+t)^2+v*(t_+t) :: nil",
+              "abs(r-rv*(t_+t))>rp()|w*h < w*(w*alo()/2*(t+t_)^2+v*(t+t_))-hp()":
+                prop ; doall(QE)
+            ),
+          "t+t_>=maxI(v,w,vlo)/alo()":
+            orR('R=="abs((-rv)*t_+r-ro)>rp()|w*(h-(a*(t_^2/2)+v*t_)) < w*ho-hp()");
+            allL("vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())", 'L=="\forall ho (0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&ho=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&ho=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*(t_+t))>rp()|w*h < w*ho-hp())");
+            implyL('L=="0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*(t_+t))>rp()|w*h < w*(vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo()))-hp()"); <(
+              "0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())":
+                orR('R=="0<=t_+t&t_+t < maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=w*alo()/2*(t_+t)^2+v*(t_+t)|t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo())");
+                QE using "t_>=0 :: t+t_>=maxI(v,w,vlo)/alo() :: 0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo()) :: t_+t>=maxI(v,w,vlo)/alo()&rv*(t_+t)=rv*(t_+t)&vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo())=vlo*(t_+t)-w*maxI(v,w,vlo)^2/(2*alo()) :: nil",
+              "abs(r-rv*(t_+t))>rp()|w*h < w*(vlo*(t+t_)-w*maxI(v,w,vlo)^2/(2*alo()))-hp()":
+                prop ; doall(QE)
+            )
+        ),
+      "Show":
+        implyR('R=="0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo())->abs((-rv)*t_+r-ro)>rp()|w*(h-(a*(t_^2/2)+v*t_)) < w*ho-hp()");
+        QE using "t_>=0 :: w=wUp()|w=wLo() :: init(rv) :: 0<=t&t < maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+(a*t_+v)*t|t>=maxI(a*t_+v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(a*t_+v,w,vlo)^2/(2*alo()) :: 0<=t+t_&t+t_ < maxI(v,w,vlo)/alo()|t+t_>=maxI(v,w,vlo)/alo() :: nil"
+    )
+)
+End.
+
+End.
+
+Lemma "ACAS X/Theorem 1: Correctness of implicit safe regions"
+
+ProgramVariables
+
+  /* horizontal */
+  Real r;    /* relative distance in ft; xi - xo */
+             /* x = r */
+  Real rv;   /* relative speed -(vi - vo) */
+
+  /* vertical */
+  Real h;    /* relative altitude in ft */
+             /* if negative: the intruder is lower than the ownship */
+             /* h := hi - ho */
+             /* z = h */
+  Real v;    /* vertical velocity of ownship */
+  Real vlo;  /* target minimum velocity */
+  Real w;    /* velocity direction */
+  Real a;
+
+End.
+
+Problem
+    init(rv)
+  & ( (w=wUp | w=wLo) & Limpl(r,h,v,w,vlo,rv) )
+  ->
+  [{ {
+     { ?true;
+       ++
+       {{ w:=wUp; ++ w:=wLo; }
+        vlo := *;
+        ?Limpl(r,h,v,w,vlo,rv);
+       }
+     }
+     a := *;
+     }
+     motion;
+   }*@invariant(loopInv(r,h,v,w,vlo,rv))
+  ] ( (abs(r) > rp | abs(h) > hp) & Limpl(r,h,v,w,vlo,rv) )
+End.
+
+Tactic "ACAS X/Theorem 1: Correctness of implicit safe regions: Proof"
+implyR('R=="init(rv)&(w=wUp()|w=wLo())&Limpl(r,h,v,w,vlo,rv)->[{{{?true;++{w:=wUp();++w:=wLo();}vlo:=*;?Limpl(r,h,v,w,vlo,rv);}a:=*;}motion{|^@|};}*]((abs(r)>rp()|abs(h)>hp())&Limpl(r,h,v,w,vlo,rv))");
+andL('L)*;
+loop("loopInv(r,h,v,w,vlo,rv)", 'R=="[{{{?true;++{w:=wUp();++w:=wLo();}vlo:=*;?Limpl(r,h,v,w,vlo,rv);}a:=*;}motion{|^@|};}*]((abs(r)>rp()|abs(h)>hp())&Limpl(r,h,v,w,vlo,rv))"); <(
+  "Init":
+    expandAllDefs();
+    propClose,
+  "Post":
+    andR('R=="(abs(r)>rp()|abs(h)>hp())&\forall t \forall ro \forall ho (0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())"); <(
+      "abs(r)>rp()|abs(h)>hp()":
+        useLemma("ACAS X/Safe use case lower bound", "prop"),
+      "\forall t \forall ro \forall ho (0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())":
+        expandAllDefs();
+        propClose
+    ),
+  "Step":
+    composeb('R=="[{{?true;++{w:=-1;++w:=1;}vlo:=*;?\forall t \forall ro \forall ho (0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp());}a:=*;}{r'=-rv,h'=-v,v'=a&w*v>=w*vlo|w*a>=alo()}]loopInv(r,h,v,w,vlo,rv)");
+    MR("loopInv(r,h,v,w,vlo,rv)&init(rv)", 'R=="[{?true;++{w:=-1;++w:=1;}vlo:=*;?\forall t \forall ro \forall ho (0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp());}a:=*;][{r'=-rv,h'=-v,v'=a&w*v>=w*vlo|w*a>=alo()}]loopInv(r,h,v,w,vlo,rv)"); <(
+      "Use [a]Q":
+        chaseAt('R=="[{?true;++{w:=-1;++w:=1;}vlo:=*;?\forall t \forall ro \forall ho (0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp());}a:=*;](loopInv(r,h,v,w,vlo,rv)&init(rv))");
+        expandAllDefs();
+        andL('L=="(w=-1|w=1)&\forall t \forall ro \forall ho (0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+        fullSimplify;
+        closeTrue('R=="true"),
+      "Show Q->P":
+        diffUnpackEvolDomain('R=="[{r'=-rv,h'=-v,v'=a&w*v>=w*vlo|w*a>=alo()}]loopInv(r,h,v,w,vlo,rv)");
+        expandAllDefs();
+        useLemma("ACAS X/Safe lower bound", "prop")
+    )
+)
+End.
+
+End.
+
+Lemma "ACAS X/Lemma 1: Equivalence of explicit safe regions"
+
+Definitions
+  Bool case1(Real r, Real v, Real w, Real vlo, Real rv)  <-> -rp <= r & r < -rp - rv * minI(v,w)/alo;
+  Bool bound1(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> w * rv^2 * h < alo/2 * (r + rp)^2 + w * rv * v * (r+rp) - rv^2 * hp;
+  Bool case2(Real r, Real v, Real w, Real vlo, Real rv)  <-> -rp - rv * minI(v,w)/alo <= r & r <= rp - rv * minI(v,w)/alo;
+  Bool bound2(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> w * h < (-(minI(v,w)^2))/(2*alo) - hp;
+  Bool case3(Real r, Real v, Real w, Real vlo, Real rv)  <-> rp - rv * minI(v,w)/alo < r & r <= rp + rv * maxI(v,w,vlo)/alo;
+  Bool bound3(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> w * rv^2 * h < alo/2 * (r - rp)^2 + w * rv * v * (r - rp) - rv^2 * hp;
+  Bool case4(Real r, Real v, Real w, Real vlo, Real rv)  <-> rp + rv * maxI(v,w,vlo)/alo < r;
+  Bool bound4(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> rv = 0 | w * rv * h  <  w * vlo * (r - rp) - rv * maxI(v,w,vlo)^2/(2*alo) - rv * hp;
+  Bool case5(Real r, Real v, Real w, Real vlo, Real rv)  <-> -rp <= r & r < -rp + rv * maxI(v,w,vlo)/alo;
+  Bool bound5(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> w * rv^2 * h < alo/2 * (r + rp)^2 + w * rv * v * (r + rp) - rv^2 * hp;
+  Bool case6(Real r, Real v, Real w, Real vlo, Real rv)  <-> -rp + rv * maxI(v,w,vlo)/alo <= r;
+  Bool bound6(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> ( (rv = 0 & r > rp)
+                    | w * rv * h <  w * vlo * (r + rp) - rv * maxI(v,w,vlo)^2/(2*alo) - rv * hp );
+
+  Bool Lexpl(Real r, Real h, Real v, Real w, Real vlo, Real rv) <-> (
+    (w * vlo >= 0 ->
+        (case1(r,v,w,vlo,rv) -> bound1(r,h,v,w,vlo,rv))
+      & (case2(r,v,w,vlo,rv) -> bound2(r,h,v,w,vlo,rv))
+      & (case3(r,v,w,vlo,rv) -> bound3(r,h,v,w,vlo,rv))
+      & (case4(r,v,w,vlo,rv) -> bound4(r,h,v,w,vlo,rv))
+    )
+    &
+    (w * vlo < 0 ->
+        (case5(r,v,w,vlo,rv) -> bound5(r,h,v,w,vlo,rv))
+      & (case6(r,v,w,vlo,rv) -> bound6(r,h,v,w,vlo,rv))
+    )
+  );
+End.
+
+ProgramVariables
+  /** Variables **/
+   /* horizontal */
+  Real r;    /* relative distance in ft; xi - xo */
+             /* x = r */
+  Real rv;   /* relative speed -(vi - vo) */
+   /* vertical */
+  Real h;    /* relative altitude in ft */
+             /* if negative: the intruder is lower than the ownship */
+             /* h := hi - ho */
+             /* z = h */
+  Real v;    /* vertical velocity of ownship */
+  Real vlo;  /* target minimum velocity */
+  Real w;    /* velocity bound 1 = lower, -1 = upper */
+  Real a;    /* vertical acceleration of ownship */
+End.
+
+Problem
+  init(rv) & (w=wUp | w=wLo) -> ( Lexpl(r,h,v,w,vlo,rv) <-> Limpl(r,h,v,w,vlo,rv) )
+End.
+
+Tactic "ACAS X/Lemma 1: Equivalence of explicit safe regions: Proof"
+implyR('R=="init(rv)&(w=wUp()|w=wLo())->(Lexpl(r,h,v,w,vlo,rv)<->Limpl(r,h,v,w,vlo,rv))");
+equivR('R=="Lexpl(r,h,v,w,vlo,rv)<->Limpl(r,h,v,w,vlo,rv)"); <(
+  "Lexpl(r,h,v,w,vlo,rv)&Limpl(r,h,v,w,vlo,rv)":
+    expand("Lexpl");
+    expand("Limpl");
+    andL('L=="(w*vlo>=0->(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv)))&(w*vlo < 0->(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv)))");
+    allR('R=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+    allR('R=="\forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+    allR('R=="\forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+    implyR('R=="0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp()");
+    cut("w*vlo>=0|w*vlo < 0"); <(
+      "Use":
+        orL('L=="w*vlo>=0|w*vlo < 0"); <(
+          "w*vlo>=0":
+            hideL('L=="w*vlo < 0->(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))");
+            fullSimplify;
+            cut("r < -rp()|case1(r,v,w,vlo,rv)|case2(r,v,w,vlo,rv)|case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)"); <(
+              "Use":
+                orL('L=="r < -rp()|case1(r,v,w,vlo,rv)|case2(r,v,w,vlo,rv)|case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)"); <(
+                  "r < -rp()":
+                    hideL('L=="(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                    expandAllDefs();
+                    QE,
+                  "case1(r,v,w,vlo,rv)|case2(r,v,w,vlo,rv)|case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)":
+                    andL('L=="(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                    orL('L=="case1(r,v,w,vlo,rv)|case2(r,v,w,vlo,rv)|case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)"); <(
+                      "case1(r,v,w,vlo,rv)":
+                        hideL('L=="(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                        simplify('L=="case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv)");
+                        orR('R=="abs(r-ro)>rp()|w*h < w*ho-hp()");
+                        cut("t*rv<=r+rp()|t*rv>r+rp()"); <(
+                          "Use":
+                            orL('L=="t*rv<=r+rp()|t*rv>r+rp()"); <(
+                              "t*rv<=r+rp()":
+                                hideR('R=="abs(r-ro)>rp()");
+                                expandAllDefs();
+                                QE,
+                              "t*rv>r+rp()":
+                                hideR('R=="w*h < w*ho-hp()");
+                                QE
+                            ),
+                          "Show":
+                            QE using "t*rv<=r+rp()|t*rv>r+rp()"
+                        ),
+                      "case2(r,v,w,vlo,rv)|case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)":
+                        hideL('L=="case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv)");
+                        andL('L=="(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                        orL('L=="case2(r,v,w,vlo,rv)|case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)"); <(
+                          "case2(r,v,w,vlo,rv)":
+                            hideL('L=="(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                            simplify('L=="case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv)");
+                            orR('R=="abs(r-ro)>rp()|w*h < w*ho-hp()");
+                            hideR('R=="abs(r-ro)>rp()");
+                            expandAllDefs();
+                            QE,
+                          "case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)":
+                            hideL('L=="case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv)");
+                            cut("t*rv < r-rp()|t*rv>=r-rp()"); <(
+                              "Use":
+                                orR('R=="abs(r-ro)>rp()|w*h < w*ho-hp()");
+                                orL('L=="t*rv < r-rp()|t*rv>=r-rp()"); <(
+                                  "t*rv < r-rp()":
+                                    hideR('R=="w*h < w*ho-hp()");
+                                    QE,
+                                  "t*rv>=r-rp()":
+                                    hideR('R=="abs(r-ro)>rp()");
+                                    andL('L=="(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                                    orL('L=="case3(r,v,w,vlo,rv)|case4(r,v,w,vlo,rv)"); <(
+                                      "case3(r,v,w,vlo,rv)":
+                                        hideL('L=="case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv)");
+                                        simplify('L=="case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv)");
+                                        expandAllDefs();
+                                        orL('L=="0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())"); <(
+                                          "0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t":
+                                            QE,
+                                          "t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())":
+                                            QE
+                                        ),
+                                      "case4(r,v,w,vlo,rv)":
+                                        hideL('L=="case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv)");
+                                        simplify('L=="case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv)");
+                                        expandAllDefs();
+                                        orL('L=="0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())"); <(
+                                          "0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t":
+                                            QE,
+                                          "t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())":
+                                            QE
+                                        )
+                                    )
+                                ),
+                              "Show":
+                                QE using "t*rv < r-rp()|t*rv>=r-rp()"
+                            )
+                        )
+                    )
+                ),
+              "Show":
+                hideL('L=="(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+                hideR('R=="abs(r-ro)>rp()|w*h < w*ho-hp()");
+                expandAllDefs();
+                QE
+            ),
+          "w*vlo < 0":
+            hideL('L=="w*vlo>=0->(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+            simplify('L=="w*vlo < 0->(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))");
+            cut("-rp()>r|case5(r,v,w,vlo,rv)|case6(r,v,w,vlo,rv)"); <(
+              "Use":
+                orL('L=="-rp()>r|case5(r,v,w,vlo,rv)|case6(r,v,w,vlo,rv)"); <(
+                  "-rp()>r":
+                    hideL('L=="(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))");
+                    expandAllDefs();
+                    QE,
+                  "case5(r,v,w,vlo,rv)|case6(r,v,w,vlo,rv)":
+                    andL('L=="(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))");
+                    orL('L=="case5(r,v,w,vlo,rv)|case6(r,v,w,vlo,rv)"); <(
+                      "case5(r,v,w,vlo,rv)":
+                        hideL('L=="case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv)");
+                        simplify('L=="case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv)");
+                        expandAllDefs();
+                        orL('L=="0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())"); <(
+                          "0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t":
+                            QE,
+                          "t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())":
+                            QE
+                        ),
+                      "case6(r,v,w,vlo,rv)":
+                        hideL('L=="case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv)");
+                        simplify('L=="case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv)");
+                        cut("t*rv<=r+rp()|t*rv>r+rp()"); <(
+                          "Use":
+                            orR('R=="abs(r-ro)>rp()|w*h < w*ho-hp()");
+                            orL('L=="t*rv<=r+rp()|t*rv>r+rp()"); <(
+                              "t*rv<=r+rp()":
+                                expand("bound6");
+                                orL('L=="rv=0&r>rp()|w*rv*h < w*vlo*(r+rp())-rv*maxI(v,w,vlo)^2/(2*alo())-rv*hp()"); <(
+                                  "rv=0&r>rp()":
+                                    hideR('R=="w*h < w*ho-hp()");
+                                    QE,
+                                  "w*rv*h < w*vlo*(r+rp())-rv*maxI(v,w,vlo)^2/(2*alo())-rv*hp()":
+                                    hideR('R=="abs(r-ro)>rp()");
+                                    expandAllDefs();
+                                    orL('L=="0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())"); <(
+                                      "0<=t&t < max(0,w*(vlo-v))/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t":
+                                        QE,
+                                      "t>=max(0,w*(vlo-v))/alo()&ro=rv*t&ho=vlo*t-w*max(0,w*(vlo-v))^2/(2*alo())":
+                                        QE
+                                    )
+                                ),
+                              "t*rv>r+rp()":
+                                hideR('R=="w*h < w*ho-hp()");
+                                QE
+                            ),
+                          "Show":
+                            QE using "t*rv<=r+rp()|t*rv>r+rp()"
+                        )
+                    )
+                ),
+              "Show":
+                hideL('L=="(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))");
+                hideR('R=="abs(r-ro)>rp()|w*h < w*ho-hp()");
+                expandAllDefs();
+                QE
+            )
+        ),
+      "Show":
+        QE using "w*vlo>=0|w*vlo < 0"
+    ),
+  "!Lexpl(r,h,v,w,vlo,rv)&!Limpl(r,h,v,w,vlo,rv)":
+    cut("rv=0|rv>0"); <(
+      "Use":
+        expand("Lexpl");
+        andR('R=="(w*vlo>=0->(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv)))&(w*vlo < 0->(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv)))"); <(
+          "w*vlo>=0->(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))":
+            implyR('R=="w*vlo>=0->(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))");
+            andR('R=="(case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv))&(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))"); <(
+              "case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv)":
+                implyR('R=="case1(r,v,w,vlo,rv)->bound1(r,h,v,w,vlo,rv)");
+                expand("Limpl");
+                orL('L=="rv=0|rv>0"); <(
+                  "rv=0":
+                    allL("0", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("0", 'L=="\forall ro \forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&ro=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&ro=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("0", 'L=="\forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&0=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&0=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-0)>rp()|w*h < w*ho-hp())");
+                    fullSimplify;
+                    expandAllDefs();
+                    QE,
+                  "rv>0":
+                    allL("(r+rp())/rv", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("rv*((r+rp())/rv)", 'L=="\forall ro \forall ho (0<=(r+rp())/rv&(r+rp())/rv < maxI(v,w,vlo)/alo()&ro=rv*((r+rp())/rv)&ho=w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)|(r+rp())/rv>=maxI(v,w,vlo)/alo()&ro=rv*((r+rp())/rv)&ho=vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)", 'L=="\forall ho (0<=(r+rp())/rv&(r+rp())/rv < maxI(v,w,vlo)/alo()&rv*((r+rp())/rv)=rv*((r+rp())/rv)&ho=w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)|(r+rp())/rv>=maxI(v,w,vlo)/alo()&rv*((r+rp())/rv)=rv*((r+rp())/rv)&ho=vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*((r+rp())/rv))>rp()|w*h < w*ho-hp())");
+                    fullSimplify;
+                    expandAllDefs();
+                    QE
+                ),
+              "(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))":
+                andR('R=="(case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv))&(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))"); <(
+                  "case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv)":
+                    implyR('R=="case2(r,v,w,vlo,rv)->bound2(r,h,v,w,vlo,rv)");
+                    expand("Limpl");
+                    allL("-minI(v,w)/alo()", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("rv*(-minI(v,w)/alo())", 'L=="\forall ro \forall ho (0<=-minI(v,w)/alo()&-minI(v,w)/alo() < maxI(v,w,vlo)/alo()&ro=rv*(-minI(v,w)/alo())&ho=w*alo()/2*(-minI(v,w)/alo())^2+v*(-minI(v,w)/alo())|-minI(v,w)/alo()>=maxI(v,w,vlo)/alo()&ro=rv*(-minI(v,w)/alo())&ho=vlo*(-minI(v,w)/alo())-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("w*alo()/2*(-minI(v,w)/alo())^2+v*(-minI(v,w)/alo())", 'L=="\forall ho (0<=-minI(v,w)/alo()&-minI(v,w)/alo() < maxI(v,w,vlo)/alo()&rv*(-minI(v,w)/alo())=rv*(-minI(v,w)/alo())&ho=w*alo()/2*(-minI(v,w)/alo())^2+v*(-minI(v,w)/alo())|-minI(v,w)/alo()>=maxI(v,w,vlo)/alo()&rv*(-minI(v,w)/alo())=rv*(-minI(v,w)/alo())&ho=vlo*(-minI(v,w)/alo())-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*(-minI(v,w)/alo()))>rp()|w*h < w*ho-hp())");
+                    expandAllDefs();
+                    implyL('L=="0<=-min(0,v*w)/alo()&-min(0,v*w)/alo() < max(0,w*(vlo-v))/alo()&rv*(-min(0,v*w)/alo())=rv*(-min(0,v*w)/alo())&w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo())=w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo())|-min(0,v*w)/alo()>=max(0,w*(vlo-v))/alo()&rv*(-min(0,v*w)/alo())=rv*(-min(0,v*w)/alo())&w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo())=vlo*(-min(0,v*w)/alo())-w*max(0,w*(vlo-v))^2/(2*alo())->abs(r-rv*(-min(0,v*w)/alo()))>rp()|w*h < w*(w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo()))-hp()"); <(
+                      "0<=-min(0,v*w)/alo()&-min(0,v*w)/alo() < max(0,w*(vlo-v))/alo()&rv*(-min(0,v*w)/alo())=rv*(-min(0,v*w)/alo())&w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo())=w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo())|-min(0,v*w)/alo()>=max(0,w*(vlo-v))/alo()&rv*(-min(0,v*w)/alo())=rv*(-min(0,v*w)/alo())&w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo())=vlo*(-min(0,v*w)/alo())-w*max(0,w*(vlo-v))^2/(2*alo())":
+                        QE,
+                      "abs(r-rv*(-min(0,v*w)/alo()))>rp()|w*h < w*(w*alo()/2*(-min(0,v*w)/alo())^2+v*(-min(0,v*w)/alo()))-hp()":
+                        QE
+                    ),
+                  "(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))":
+                    andR('R=="(case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv))&(case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv))"); <(
+                      "case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv)":
+                        implyR('R=="case3(r,v,w,vlo,rv)->bound3(r,h,v,w,vlo,rv)");
+                        expand("Limpl");
+                        orL('L=="rv=0|rv>0"); <(
+                          "rv=0":
+                            allL("0", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                            allL("0", 'L=="\forall ro \forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&ro=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&ro=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                            allL("0", 'L=="\forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&0=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&0=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-0)>rp()|w*h < w*ho-hp())");
+                            fullSimplify;
+                            expandAllDefs();
+                            QE,
+                          "rv>0":
+                            allL("(r-rp())/rv", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                            allL("rv*((r-rp())/rv)", 'L=="\forall ro \forall ho (0<=(r-rp())/rv&(r-rp())/rv < maxI(v,w,vlo)/alo()&ro=rv*((r-rp())/rv)&ho=w*alo()/2*((r-rp())/rv)^2+v*((r-rp())/rv)|(r-rp())/rv>=maxI(v,w,vlo)/alo()&ro=rv*((r-rp())/rv)&ho=vlo*((r-rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                            allL("w*alo()/2*((r-rp())/rv)^2+v*((r-rp())/rv)", 'L=="\forall ho (0<=(r-rp())/rv&(r-rp())/rv < maxI(v,w,vlo)/alo()&rv*((r-rp())/rv)=rv*((r-rp())/rv)&ho=w*alo()/2*((r-rp())/rv)^2+v*((r-rp())/rv)|(r-rp())/rv>=maxI(v,w,vlo)/alo()&rv*((r-rp())/rv)=rv*((r-rp())/rv)&ho=vlo*((r-rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*((r-rp())/rv))>rp()|w*h < w*ho-hp())");
+                            fullSimplify;
+                            expandAllDefs();
+                            QE
+                        ),
+                      "case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv)":
+                        implyR('R=="case4(r,v,w,vlo,rv)->bound4(r,h,v,w,vlo,rv)");
+                        expand("bound4");
+                        orR('R=="rv=0|w*rv*h < w*vlo*(r-rp())-rv*maxI(v,w,vlo)^2/(2*alo())-rv*hp()");
+                        orL('L=="rv=0|rv>0"); <(
+                          "rv=0":
+                            id,
+                          "rv>0":
+                            hideR('R=="rv=0");
+                            expand("Limpl");
+                            allL("(r-rp())/rv", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                            allL("rv*((r-rp())/rv)", 'L=="\forall ro \forall ho (0<=(r-rp())/rv&(r-rp())/rv < maxI(v,w,vlo)/alo()&ro=rv*((r-rp())/rv)&ho=w*alo()/2*((r-rp())/rv)^2+v*((r-rp())/rv)|(r-rp())/rv>=maxI(v,w,vlo)/alo()&ro=rv*((r-rp())/rv)&ho=vlo*((r-rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                            allL("vlo*((r-rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())", 'L=="\forall ho (0<=(r-rp())/rv&(r-rp())/rv < maxI(v,w,vlo)/alo()&rv*((r-rp())/rv)=rv*((r-rp())/rv)&ho=w*alo()/2*((r-rp())/rv)^2+v*((r-rp())/rv)|(r-rp())/rv>=maxI(v,w,vlo)/alo()&rv*((r-rp())/rv)=rv*((r-rp())/rv)&ho=vlo*((r-rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*((r-rp())/rv))>rp()|w*h < w*ho-hp())");
+                            fullSimplify;
+                            expandAllDefs();
+                            QE
+                        )
+                    )
+                )
+            ),
+          "w*vlo < 0->(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))":
+            implyR('R=="w*vlo < 0->(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))");
+            andR('R=="(case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv))&(case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv))"); <(
+              "case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv)":
+                implyR('R=="case5(r,v,w,vlo,rv)->bound5(r,h,v,w,vlo,rv)");
+                expand("Limpl");
+                orL('L=="rv=0|rv>0"); <(
+                  "rv=0":
+                    allL("0", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("0", 'L=="\forall ro \forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&ro=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&ro=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("0", 'L=="\forall ho (0<=0&0 < maxI(v,w,vlo)/alo()&0=rv*0&ho=w*alo()/2*0^2+v*0|0>=maxI(v,w,vlo)/alo()&0=rv*0&ho=vlo*0-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-0)>rp()|w*h < w*ho-hp())");
+                    fullSimplify;
+                    expandAllDefs();
+                    QE,
+                  "rv>0":
+                    allL("(r+rp())/rv", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("rv*((r+rp())/rv)", 'L=="\forall ro \forall ho (0<=(r+rp())/rv&(r+rp())/rv < maxI(v,w,vlo)/alo()&ro=rv*((r+rp())/rv)&ho=w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)|(r+rp())/rv>=maxI(v,w,vlo)/alo()&ro=rv*((r+rp())/rv)&ho=vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)", 'L=="\forall ho (0<=(r+rp())/rv&(r+rp())/rv < maxI(v,w,vlo)/alo()&rv*((r+rp())/rv)=rv*((r+rp())/rv)&ho=w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)|(r+rp())/rv>=maxI(v,w,vlo)/alo()&rv*((r+rp())/rv)=rv*((r+rp())/rv)&ho=vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*((r+rp())/rv))>rp()|w*h < w*ho-hp())");
+                    fullSimplify;
+                    expandAllDefs();
+                    QE
+                ),
+              "case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv)":
+                implyR('R=="case6(r,v,w,vlo,rv)->bound6(r,h,v,w,vlo,rv)");
+                expand("bound6");
+                orR('R=="rv=0&r>rp()|w*rv*h < w*vlo*(r+rp())-rv*maxI(v,w,vlo)^2/(2*alo())-rv*hp()");
+                orL('L=="rv=0|rv>0"); <(
+                  "rv=0":
+                    cut("r>rp()|r<=rp()"); <(
+                      "Use":
+                        orL('L=="r>rp()|r<=rp()"); <(
+                          "r>rp()":
+                            propClose,
+                          "r<=rp()":
+                            hideR('R=="rv=0&r>rp()");
+                            cut("(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo>=maxI(v,w,vlo)/alo()|(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo < maxI(v,w,vlo)/alo()"); <(
+                              "Use":
+                                expand("Limpl");
+                                orL('L=="(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo>=maxI(v,w,vlo)/alo()|(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo < maxI(v,w,vlo)/alo()"); <(
+                                  "(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo>=maxI(v,w,vlo)/alo()":
+                                    allL("(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                                    allL("0", 'L=="\forall ro \forall ho (0<=(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo&(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo < maxI(v,w,vlo)/alo()&ro=rv*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)&ho=w*alo()/2*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)^2+v*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)|(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo>=maxI(v,w,vlo)/alo()&ro=rv*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)&ho=vlo*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                                    allL("h", 'L=="\forall ho (0<=(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo&(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo < maxI(v,w,vlo)/alo()&0=rv*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)&ho=w*alo()/2*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)^2+v*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)|(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo>=maxI(v,w,vlo)/alo()&0=rv*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)&ho=vlo*((h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-0)>rp()|w*h < w*ho-hp())");
+                                    fullSimplify;
+                                    expandAllDefs();
+                                    QE,
+                                  "(h+w*maxI(v,w,vlo)^2/(2*alo()))/vlo < maxI(v,w,vlo)/alo()":
+                                    allL("maxI(v,w,vlo)/alo()", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                                    allL("0", 'L=="\forall ro \forall ho (0<=maxI(v,w,vlo)/alo()&maxI(v,w,vlo)/alo() < maxI(v,w,vlo)/alo()&ro=rv*(maxI(v,w,vlo)/alo())&ho=w*alo()/2*(maxI(v,w,vlo)/alo())^2+v*(maxI(v,w,vlo)/alo())|maxI(v,w,vlo)/alo()>=maxI(v,w,vlo)/alo()&ro=rv*(maxI(v,w,vlo)/alo())&ho=vlo*(maxI(v,w,vlo)/alo())-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                                    allL("vlo*maxI(v,w,vlo)/alo()-w*maxI(v,w,vlo)^2/(2*alo())", 'L=="\forall ho (0<=maxI(v,w,vlo)/alo()&maxI(v,w,vlo)/alo() < maxI(v,w,vlo)/alo()&0=rv*(maxI(v,w,vlo)/alo())&ho=w*alo()/2*(maxI(v,w,vlo)/alo())^2+v*(maxI(v,w,vlo)/alo())|maxI(v,w,vlo)/alo()>=maxI(v,w,vlo)/alo()&0=rv*(maxI(v,w,vlo)/alo())&ho=vlo*(maxI(v,w,vlo)/alo())-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-0)>rp()|w*h < w*ho-hp())");
+                                    fullSimplify;
+                                    expandAllDefs();
+                                    QE
+                                ),
+                              "Show":
+                                QE
+                            )
+                        ),
+                      "Show":
+                        QE using "r>rp()|r<=rp()"
+                    ),
+                  "rv>0":
+                    hideR('R=="rv=0&r>rp()");
+                    expand("Limpl");
+                    allL("(r+rp())/rv", 'L=="\forall t \forall ro \forall ho (0<=t&t < maxI(v,w,vlo)/alo()&ro=rv*t&ho=w*alo()/2*t^2+v*t|t>=maxI(v,w,vlo)/alo()&ro=rv*t&ho=vlo*t-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("rv*((r+rp())/rv)", 'L=="\forall ro \forall ho (0<=(r+rp())/rv&(r+rp())/rv < maxI(v,w,vlo)/alo()&ro=rv*((r+rp())/rv)&ho=w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)|(r+rp())/rv>=maxI(v,w,vlo)/alo()&ro=rv*((r+rp())/rv)&ho=vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-ro)>rp()|w*h < w*ho-hp())");
+                    allL("vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())", 'L=="\forall ho (0<=(r+rp())/rv&(r+rp())/rv < maxI(v,w,vlo)/alo()&rv*((r+rp())/rv)=rv*((r+rp())/rv)&ho=w*alo()/2*((r+rp())/rv)^2+v*((r+rp())/rv)|(r+rp())/rv>=maxI(v,w,vlo)/alo()&rv*((r+rp())/rv)=rv*((r+rp())/rv)&ho=vlo*((r+rp())/rv)-w*maxI(v,w,vlo)^2/(2*alo())->abs(r-rv*((r+rp())/rv))>rp()|w*h < w*ho-hp())");
+                    fullSimplify;
+                    expandAllDefs();
+                    QE
+                )
+            )
+        ),
+      "Show":
+        hideR('R=="Lexpl(r,h,v,w,vlo,rv)");
+        hideL('L=="Limpl(r,h,v,w,vlo,rv)");
+        QE
+    )
+)
+End.
+
+End.

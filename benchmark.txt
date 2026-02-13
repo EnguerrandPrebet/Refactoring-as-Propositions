@@ -1,0 +1,22 @@
+`acasx.kyx`:
+PROVED ACAS X/Safe use case lower bound: tactic=ACAS X/Safe use case lower bound: Proof,tacticsize=14,budget=Duration.Inf,duration=1415[ms],qe=1208[ms],rcf=0,steps=2855
+PROVED ACAS X/Safe lower bound: tactic=ACAS X/Safe lower bound: Proof,tacticsize=46,budget=Duration.Inf,duration=89658[ms],qe=88625[ms],rcf=0,steps=76253
+PROVED ACAS X/Theorem 1: Correctness of implicit safe regions: tactic=ACAS X/Theorem 1: Correctness of implicit safe regions: Proof,tacticsize=23,budget=Duration.Inf,duration=912[ms],qe=22[ms],rcf=0,steps=225961
+PROVED ACAS X/Lemma 1: Equivalence of explicit safe regions: tactic=ACAS X/Lemma 1: Equivalence of explicit safe regions: Proof,tacticsize=253,budget=Duration.Inf,duration=30024[ms],qe=26799[ms],rcf=0,steps=57386
+
+`corollary.kyx`:
+PROVED ACAS X/Theorem 1: Correctness of implicit safe regions (bis): tactic=ACAS X/Theorem 1: Correctness of implicit safe regions (bis),tacticsize=7,budget=Duration.Inf,duration=324[ms],qe=0[ms],rcf=0,steps=36
+PROVED ACAS X/Lemma 1: Equivalence of explicit safe regions (bis): tactic=ACAS X/Lemma 1: Equivalence of explicit safe regions (bis): Proof,tacticsize=1,budget=Duration.Inf,duration=1146[ms],qe=0[ms],rcf=0,steps=50
+PROVED ACAS X/Corollary 1: Correctness of explicit safe regions: tactic=ACAS X/Corollary 1: Correctness of explicit safe regions,tacticsize=16,budget=Duration.Inf,duration=2618[ms],qe=779[ms],rcf=0,steps=715
+
+`refactorings.kyx`:
+PROVED IJCAR26/Event-triggered system safe: tactic=IJCAR26/Event-triggered system safe: Proof,tacticsize=2,budget=Duration.Inf,duration=2704[ms],qe=962[ms],rcf=0,steps=3443
+PROVED IJCAR26/R1: tactic=IJCAR26/R1: Proof,tacticsize=3,budget=Duration.Inf,duration=18[ms],qe=0[ms],rcf=0,steps=42
+PROVED IJCAR26/R2: tactic=IJCAR26/R2: Proof,tacticsize=9,budget=Duration.Inf,duration=206[ms],qe=0[ms],rcf=0,steps=10846
+PROVED IJCAR26/R3_aux: tactic=IJCAR26/R3_aux: Proof,tacticsize=1,budget=Duration.Inf,duration=676[ms],qe=274[ms],rcf=0,steps=3726
+PROVED IJCAR26/R3: tactic=IJCAR26/R3: Proof,tacticsize=7,budget=Duration.Inf,duration=133[ms],qe=40[ms],rcf=0,steps=4071
+PROVED IJCAR26/R4_aux: tactic=IJCAR26/R4_aux: Proof,tacticsize=2,budget=Duration.Inf,duration=966[ms],qe=289[ms],rcf=0,steps=3558
+PROVED IJCAR26/R4: tactic=IJCAR26/R4: Proof,tacticsize=11,budget=Duration.Inf,duration=1656[ms],qe=566[ms],rcf=0,steps=7137
+PROVED IJCAR26/R1-4: tactic=IJCAR26/R1-4: Proof,tacticsize=13,budget=Duration.Inf,duration=44[ms],qe=0[ms],rcf=0,steps=22304
+PROVED IJCAR26/Time-triggered system safe: tactic=IJCAR26/Time-triggered system safe: Proof,tacticsize=14,budget=Duration.Inf,duration=64[ms],qe=0[ms],rcf=0,steps=25821
+

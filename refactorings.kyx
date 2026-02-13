@@ -1,0 +1,219 @@
+Definitions
+Real B,A,m,T;
+Real dist(Real v) = m - v^2/(2*B);
+Real distT(Real v) = m - v^2/(2*B) - (A/B + 1)*(A/2*T^2 + T*v);
+HP brake ::= {a:=-B;};
+HP acc ::= {a:=A;};
+End.
+
+Lemma "IJCAR26/Event-triggered system safe"
+
+ProgramVariables
+Real x,v,a;
+End.
+
+Problem
+  A>0 & B>0 & T>0 & v>=0 & x <= dist(v) ->
+  [{{brake;++?x<dist(v);acc;};{{x'=v,v'=a & v >= 0 & x <= dist(v)}++ {x'=v,v'=a & v >= 0 & x >= dist(v)}}}*]x <= m
+End.
+
+Tactic "IJCAR26/Event-triggered system safe: Proof"
+expandAllDefs();
+auto
+End.
+
+End.
+
+Lemma "IJCAR26/R1"
+
+ProgramVariables
+Real x,v,a;
+End.
+
+Problem
+  {{brake;++?x<dist(v);acc;};{plant & v >= 0 & x <= dist(v)}}*; <= 
+  {{brake;++?x<dist(v);acc;};{{plant & v >= 0 & x <= dist(v)}++ {plant & v >= 0 & x >= dist(v)}}}*;
+End.
+
+Tactic "IJCAR26/R1: Proof"
+hideChoiceR('Rlast.1.0.1);
+expandAllDefs();
+refRefl('Rlast)
+End.
+
+End.
+
+Lemma "IJCAR26/R2"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+  {{brake;++?x<dist(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & x <= dist(v)}}*;t:=*;t':=*; <= 
+  {{brake;++?x<dist(v);acc;};     {x'=v,v'=a      & v >= 0 & x <= dist(v)}}*;t:=*;t':=*;
+End.
+
+Tactic "IJCAR26/R2: Proof"
+useAt("sequence associative", "0", 'Rlast.1);
+expandAllDefs();
+moveRandomIn(".0.0.1", 'Rlast.1.0);
+moveRandomIn(".0.0.0.1.1", 'Rlast.1);
+refDGCst("t", "0", "1", 'Rlast.1.0.0.0.1);
+moveRandomOut(".0.0.0.1.1.1", 'Rlast.1);
+moveRandomOut(".0.0.1.1", 'Rlast.1.0);
+refSeqAssoc('Rlast.1);
+refRefl('Rlast)
+End.
+
+End.
+
+
+Lemma "IJCAR26/R3_aux"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+  B>0 & v>=0 ->
+  [{{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & x <= dist(v)}}*]v>=0
+End.
+
+Tactic "IJCAR26/R3_aux: Proof"
+auto
+End.
+
+End.
+
+Lemma "IJCAR26/R3"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+  A>0 & B>0 & T>0 & v>=0 ->
+  {{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & x <= dist(v)}}* <= {{brake;++?x<dist(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & x <= dist(v)}}*
+End.
+
+Tactic "IJCAR26/R3: Proof"
+unfold;
+expandAllDefs();
+focus('Rlast.0.0.0.1.0.0);
+MR("v>=0", 'Rlast); <(
+  "Use [a]Q":
+    useLemma("IJCAR26/R3_aux", "prop"),
+  "Show Q->P":
+    QE
+)
+End.
+
+End.
+
+Lemma "IJCAR26/R4_aux"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+  A>0 & B>0 & T>0 & v>=0 & x <= dist(v) ->
+  [{{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & x <= dist(v)}}*](v>=0 & x <= dist(v))
+End.
+
+Tactic "IJCAR26/R4_aux: Proof"
+expandAllDefs();
+auto
+End.
+
+End.
+
+Lemma "IJCAR26/R4"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+  A>0 & B>0 & T>0 & v>=0 & x <= dist(v) ->
+  {{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & t <= T}}* <= {{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & x <= dist(v)}}*
+End.
+
+Tactic "IJCAR26/R4: Proof"
+unfold;
+refUnloopWeak('Rlast);
+expandAllDefs();
+MR("v>=0&x<=m()-v^2/(2*B())", 'Rlast); <(
+  "Use [a]Q":
+    useLemma("IJCAR26/R4_aux", "prop"),
+  "Show Q->P":
+    focus('Rlast.0.1.1.1.1);
+    unfold; <(
+      "[a:=-B();][t:=0;][{x'=v,v'=a,t'=1&v>=0&t<=T()}](t<=T()->x<=m()-v^2/(2*B()))":
+        auto,
+      "[?x < m()-v^2/(2*B())-(A()/B()+1)*(A()/2*T()^2+T()*v);a:=A();][t:=0;][{x'=v,v'=a,t'=1&v>=0&t<=T()}](t<=T()->x<=m()-v^2/(2*B()))":
+        auto
+    )
+)
+End.
+
+End.
+
+Lemma "IJCAR26/R1-4"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+    A>0 & B>0 & T>0 & v>=0 & x <= dist(v) ->
+    {{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & t <= T}}* <=
+    {{brake;++?x< dist(v);acc;};{{x'=v,v'=a & v >= 0 & x <= dist(v)}++ {x'=v,v'=a & v >= 0 & x >= dist(v)}}}*;t:=*;t':=*;
+End.
+
+Tactic "IJCAR26/R1-4: Proof"
+unfold;
+expandAllDefs();
+useLemmaAt("IJCAR26/R1", 'Rlast.1.0);
+useLemmaAt("IJCAR26/R2", 'Rlast.1);
+skipRandomD('Rlast.1.1.1);
+refSeqIdR('Rlast.1.1);
+skipRandom('Rlast.1.1);
+refSeqIdR('Rlast.1);
+refTrans("{{brake{|^@|};++?x < distT(v);acc{|^@|};}t:=0;{x'=v,v'=a,t'=1&v>=0&x<=dist(v)}}*", 'Rlast);
+andR('Rlast); <(
+  "{{{a:=-B();++?x < m()-v^2/(2*B())-(A()/B()+1)*(A()/2*T()^2+T()*v);a:=A();}t:=0;{x'=v,v'=a,t'=1&v>=0&t<=T()}}*}<={{{brake{|^@|};++?x < distT(v);acc{|^@|};}t:=0;{x'=v,v'=a,t'=1&v>=0&x<=dist(v)}}*}":
+    useLemma("IJCAR26/R4", "prop"),
+  "{{{brake{|^@|};++?x < distT(v);acc{|^@|};}t:=0;{x'=v,v'=a,t'=1&v>=0&x<=dist(v)}}*}<={{{a:=-B();++?x < m()-v^2/(2*B());a:=A();}t:=0;{x'=v,v'=a,t'=1&v>=0&x<=m()-v^2/(2*B())}}*}":
+    useLemma("IJCAR26/R3", "prop")
+)
+End.
+
+End.
+
+Theorem "IJCAR26/Time-triggered system safe"
+
+ProgramVariables
+Real x,v,a,t;
+End.
+
+Problem
+  A>0 & B>0 & T>0 & v>=0 & x <= dist(v) ->
+  [{{brake;++?x<distT(v);acc;};t:=0;{x'=v,v'=a,t'=1 & v >= 0 & t <= T}}*]x <= m
+End.
+
+Tactic "IJCAR26/Time-triggered system safe: Proof"
+unfold;
+cutR("[{{brake{|^@|};++?x < dist(v);acc{|^@|};}{{x'=v,v'=a&v>=0&x<=dist(v)}++{x'=v,v'=a&v>=0&x>=dist(v)}}}*t:=*;t':=*;]x<=m()", 'Rlast); <(
+  composeb('Rlast);
+  cutR("[{{brake{|^@|};++?x < dist(v);acc{|^@|};}{{x'=v,v'=a&v>=0&x<=dist(v)}++{x'=v,v'=a&v>=0&x>=dist(v)}}}*]x<=m()", 'Rlast); <(
+    useLemma("IJCAR26/Event-triggered system safe", "prop"),
+    focus('Rlast.0.1) ; G('Rlast) ; composeb('Rlast.1) ; Drandomb('Rlast.1.1) ; auto
+  ),
+  focus('Rlast.0.0);
+  useLemma("IJCAR26/R1-4", "prop")
+)
+End.
+
+End.
